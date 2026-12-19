@@ -33,8 +33,10 @@ jobs:
       - name: Install dependencies
         working-directory: project
         run: npm ci
-      - name: Fix Android file permissions
-        run: chmod -R u+rwX project/android
+      - name: Fix Android file ownership and permissions
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" project/android
+          chmod -R u+rwX project/android
 
       - name: Sync Capacitor
         working-directory: project
