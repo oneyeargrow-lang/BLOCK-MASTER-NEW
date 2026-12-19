@@ -30,17 +30,16 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Reassemble project ZIP
+      - name: Reassemble updated project ZIP
         run: |
-          cat BLOCK-MASTER.zip.part001 \
-              BLOCK-MASTER.zip.part002 \
-              BLOCK-MASTER.zip.part003 \
-              BLOCK-MASTER.zip.part004 \
-              BLOCK-MASTER.zip.part005 \
-              BLOCK-MASTER.zip.part006 \
+          cat BLOCK-MASTER-FINAL.zip.part001 \
+              BLOCK-MASTER-FINAL.zip.part002 \
+              BLOCK-MASTER-FINAL.zip.part003 \
+              BLOCK-MASTER-FINAL.zip.part004 \
               > "BLOCK MASTER.zip"
+
           unzip -tq "BLOCK MASTER.zip"
-          echo "ZIP reassembled successfully."
+          echo "Updated project ZIP verified."
 
       - name: Extract project ZIP
         run: |
@@ -53,8 +52,11 @@ jobs:
           test -f package.json
           test -f package-lock.json
           test -f www/index.html
+          test -f www/script.js
+          test -f www/style.css
           test -f android/gradlew
-          echo "Project files verified."
+          test -f assets/icon.png
+          echo "All required project files verified."
 
       - name: Install dependencies
         working-directory: project
@@ -74,14 +76,13 @@ jobs:
       - name: Sync Capacitor
         working-directory: project
         run: |
-          sudo -E ./node_modules/.bin/cap sync android
-          sudo chown -R "$(id -u):$(id -g)" android
+          ./node_modules/.bin/cap sync android
 
-      - name: Build APK
+      - name: Build Android APK
         working-directory: project/android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Upload BLOCK MASTER APK
         uses: actions/upload-artifact@v4
         with:
           name: BLOCK-MASTER-APK
