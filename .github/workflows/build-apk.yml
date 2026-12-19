@@ -30,6 +30,18 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Reassemble project ZIP
+        run: |
+          cat BLOCK-MASTER.zip.part001 \
+              BLOCK-MASTER.zip.part002 \
+              BLOCK-MASTER.zip.part003 \
+              BLOCK-MASTER.zip.part004 \
+              BLOCK-MASTER.zip.part005 \
+              BLOCK-MASTER.zip.part006 \
+              > "BLOCK MASTER.zip"
+          unzip -tq "BLOCK MASTER.zip"
+          echo "ZIP reassembled successfully."
+
       - name: Extract project ZIP
         run: |
           mkdir -p project
