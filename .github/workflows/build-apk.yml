@@ -37,6 +37,13 @@ jobs:
         run: |
           sudo chown -R "$(id -u):$(id -g)" project/android
           chmod -R u+rwX project/android
+      - name: Clean Android generated folders
+        run: |
+          sudo rm -rf project/android/app/src/main/assets/public
+          sudo rm -rf project/android/capacitor-cordova-android-plugins
+          sudo mkdir -p project/android/app/src/main/assets
+          sudo chown -R "$(id -u):$(id -g)" project/android
+          chmod -R u+rwX project/android
 
       - name: Sync Capacitor
         working-directory: project
