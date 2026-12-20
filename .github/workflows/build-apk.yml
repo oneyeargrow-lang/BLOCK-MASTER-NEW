@@ -14,10 +14,12 @@ jobs:
 
       - name: Join ZIP parts
         run: |
-          cat BLOCK-MASTER.zip.part001 \
-              BLOCK-MASTER.zip.part002 \
-              BLOCK-MASTER.zip.part003 \
-              BLOCK-MASTER.zip.part004 > BLOCK-MASTER-APK.zip
+          cat \
+            BLOCK-MASTER-FRESH-20261220-1555.part001 \
+            BLOCK-MASTER-FRESH-20261220-1555.part002 \
+            BLOCK-MASTER-FRESH-20261220-1555.part003 \
+            BLOCK-MASTER-FRESH-20261220-1555.part004 \
+            > BLOCK-MASTER-APK.zip
 
       - name: Extract project safely
         run: |
