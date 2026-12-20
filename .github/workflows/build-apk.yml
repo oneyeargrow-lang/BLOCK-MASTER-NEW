@@ -34,14 +34,6 @@ jobs:
             BLOCK-MASTER.zip.part002 \
             BLOCK-MASTER.zip.part003 \
             BLOCK-MASTER.zip.part004 \
-            BLOCK-MASTER.zip.part005 \
-            BLOCK-MASTER.zip.part006 \
-            BLOCK-MASTER.zip.part007 \
-            BLOCK-MASTER.zip.part008 \
-            BLOCK-MASTER.zip.part009 \
-            BLOCK-MASTER.zip.part010 \
-            BLOCK-MASTER.zip.part011 \
-            BLOCK-MASTER.zip.part012 \
             > "BLOCK MASTER.zip"
 
           unzip -t "BLOCK MASTER.zip"
@@ -51,11 +43,17 @@ jobs:
           mkdir -p project
           unzip -q "BLOCK MASTER.zip" -d project
 
+      - name: Verify game files
+        run: |
+          test -f project/www/index.html
+          test -f project/www/script.js
+          test -f project/www/style.css
+          echo "BLOCK MASTER files verified!"
+
       - name: Install dependencies
         working-directory: project
         run: npm ci
 
-   
       - name: Fix project permissions
         working-directory: project
         run: |
@@ -66,12 +64,9 @@ jobs:
         working-directory: project
         run: npx cap sync android
 
-
       - name: Build APK
         working-directory: project/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
