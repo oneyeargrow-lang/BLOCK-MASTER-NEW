@@ -19,11 +19,42 @@ jobs:
               BLOCK-MASTER.zip.part003 \
               BLOCK-MASTER.zip.part004 > BLOCK-MASTER-APK.zip
 
-      - name: Verify and extract project
+      - name: Extract project safely
         run: |
-          unzip -t BLOCK-MASTER-APK.zip
-          mkdir project
-          unzip BLOCK-MASTER-APK.zip -d project
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          archive = Path("BLOCK-MASTER-APK.zip")
+          project = Path("project")
+          project.mkdir(exist_ok=True)
+
+          with zipfile.ZipFile(archive, "r") as z:
+              bad = z.testzip()
+              if bad:
+                  raise RuntimeError(f"Corrupt ZIP entry: {bad}")
+
+              for info in z.infolist():
+                  name = info.filename.replace("\\", "/")
+                  path = PurePosixPath(name)
+
+                  if path.is_absolute() or ".." in path.parts:
+                      raise RuntimeError(f"Unsafe ZIP path: {name}")
+
+                  target = project.joinpath(*path.parts)
+
+                  if info.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(z.read(info))
+
+          print("Project extracted successfully.")
+          PY
+
+          test -f project/package.json
+          test -f project/package-lock.json
+          test -f project/android/gradlew
 
       - name: Set up Java
         uses: actions/setup-java@v4
