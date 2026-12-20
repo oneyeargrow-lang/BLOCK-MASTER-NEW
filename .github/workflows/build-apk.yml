@@ -1,12 +1,8 @@
 
-name: Build BLOCK MASTER APK
+name: BLOCK MASTER APK Builder
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'BLOCK-MASTER.zip.part*'
-      - '.github/workflows/build-apk.yml'
 
 jobs:
   build:
@@ -16,61 +12,49 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
+      - name: Join ZIP parts
+        run: |
+          cat BLOCK-MASTER.zip.part001 \
+              BLOCK-MASTER.zip.part002 \
+              BLOCK-MASTER.zip.part003 \
+              BLOCK-MASTER.zip.part004 > BLOCK-MASTER-APK.zip
 
-      - name: Set up Java 21
+      - name: Verify and extract project
+        run: |
+          unzip -t BLOCK-MASTER-APK.zip
+          mkdir project
+          unzip BLOCK-MASTER-APK.zip -d project
+
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
 
-      - name: Reassemble ZIP parts
-        run: |
-          cat \
-            BLOCK-MASTER.zip.part001 \
-            BLOCK-MASTER.zip.part002 \
-            BLOCK-MASTER.zip.part003 \
-            BLOCK-MASTER.zip.part004 \
-            > "BLOCK MASTER.zip"
-
-          unzip -t "BLOCK MASTER.zip"
-
-      - name: Extract project
-        run: |
-          mkdir -p project
-          unzip -q "BLOCK MASTER.zip" -d project
-
-      - name: Verify game files
-        run: |
-          test -f project/www/index.html
-          test -f project/www/script.js
-          test -f project/www/style.css
-          echo "BLOCK MASTER files verified!"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: project/package-lock.json
 
       - name: Install dependencies
         working-directory: project
         run: npm ci
 
-      - name: Fix project permissions
-        working-directory: project
-        run: |
-          chmod -R u+rwX .
-          chmod +x android/gradlew
-
-      - name: Sync Capacitor Android
+      - name: Sync Capacitor
         working-directory: project
         run: npx cap sync android
 
       - name: Build APK
         working-directory: project/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: BLOCK-MASTER-APK
           path: project/android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 7
+          if-no-files-found: error
