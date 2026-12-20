@@ -35,18 +35,26 @@ jobs:
                   raise RuntimeError(f"Corrupt ZIP entry: {bad}")
 
               for info in z.infolist():
-                  name = info.filename.replace("\\", "/")
+                  original_name = info.filename
+                  name = original_name.replace("\\", "/")
                   path = PurePosixPath(name)
 
                   if path.is_absolute() or ".." in path.parts:
                       raise RuntimeError(f"Unsafe ZIP path: {name}")
 
+                  if not path.parts:
+                      continue
+
                   target = project.joinpath(*path.parts)
 
-                  if info.is_dir():
+                  if info.is_dir() or original_name.endswith("\\") or original_name.endswith("/"):
                       target.mkdir(parents=True, exist_ok=True)
                   else:
                       target.parent.mkdir(parents=True, exist_ok=True)
+
+                      if target.exists() and target.is_dir():
+                          raise RuntimeError(f"File conflicts with directory: {name}")
+
                       target.write_bytes(z.read(info))
 
           print("Project extracted successfully.")
@@ -55,6 +63,7 @@ jobs:
           test -f project/package.json
           test -f project/package-lock.json
           test -f project/android/gradlew
+
 
       - name: Set up Java
         uses: actions/setup-java@v4
