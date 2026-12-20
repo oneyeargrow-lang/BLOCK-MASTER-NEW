@@ -55,9 +55,17 @@ jobs:
         working-directory: project
         run: npm ci
 
+   
+      - name: Fix project permissions
+        working-directory: project
+        run: |
+          chmod -R u+rwX .
+          chmod +x android/gradlew
+
       - name: Sync Capacitor Android
         working-directory: project
         run: npx cap sync android
+
 
       - name: Build APK
         working-directory: project/android
