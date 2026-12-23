@@ -66,7 +66,30 @@ jobs:
 
           print("Both ZIP files extracted successfully.")
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
+          file = Path("project/android/app/src/main/res/values/strings.xml")
+
+          content = file.read_text(encoding="utf-8-sig")
+
+          content = re.sub(
+              r'<\?xml\s+[^?]*\?>',
+              '',
+              content,
+              flags=re.IGNORECASE
+          )
+
+          content = content.lstrip()
+
+          file.write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n' + content,
+              encoding="utf-8"
+          )
+
+          print("Android strings.xml XML declaration corrected.")
+          PY
           test -f project/package.json
           test -f project/package-lock.json
           test -f project/android/gradlew
