@@ -12,60 +12,64 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Join ZIP parts
-        run: |
-          cat \
-            BLOCK-MASTER-FRESH-20261220-1555.part001 \
-            BLOCK-MASTER-FRESH-20261220-1555.part002 \
-            BLOCK-MASTER-FRESH-20261220-1555.part003 \
-            BLOCK-MASTER-FRESH-20261220-1555.part004 \
-            > BLOCK-MASTER-APK.zip
-
-      - name: Extract project safely
+      - name: Extract both project ZIP files
         run: |
           python3 - <<'PY'
           import zipfile
           from pathlib import Path, PurePosixPath
 
-          archive = Path("BLOCK-MASTER-APK.zip")
+          archives = [
+              Path("BLOCK-MASTER-Part-01.zip"),
+              Path("BLOCK-MASTER-Part-02.zip")
+          ]
+
           project = Path("project")
           project.mkdir(exist_ok=True)
 
-          with zipfile.ZipFile(archive, "r") as z:
-              bad = z.testzip()
-              if bad:
-                  raise RuntimeError(f"Corrupt ZIP entry: {bad}")
+          for archive in archives:
+              if not archive.is_file():
+                  raise FileNotFoundError(f"Missing ZIP: {archive}")
 
-              for info in z.infolist():
-                  original_name = info.filename
-                  name = original_name.replace("\\", "/")
-                  path = PurePosixPath(name)
+              print(f"Checking {archive.name}")
 
-                  if path.is_absolute() or ".." in path.parts:
-                      raise RuntimeError(f"Unsafe ZIP path: {name}")
+              with zipfile.ZipFile(archive, "r") as z:
+                  bad = z.testzip()
+                  if bad:
+                      raise RuntimeError(f"Corrupt ZIP entry: {bad}")
 
-                  if not path.parts:
-                      continue
+                  for info in z.infolist():
+                      original_name = info.filename
+                      name = original_name.replace("\\", "/")
+                      path = PurePosixPath(name)
 
-                  target = project.joinpath(*path.parts)
+                      if path.is_absolute() or ".." in path.parts:
+                          raise RuntimeError(f"Unsafe ZIP path: {name}")
 
-                  if info.is_dir() or original_name.endswith("\\") or original_name.endswith("/"):
-                      target.mkdir(parents=True, exist_ok=True)
-                  else:
-                      target.parent.mkdir(parents=True, exist_ok=True)
+                      if not path.parts:
+                          continue
 
-                      if target.exists() and target.is_dir():
-                          raise RuntimeError(f"File conflicts with directory: {name}")
+                      target = project.joinpath(*path.parts)
 
-                      target.write_bytes(z.read(info))
+                      if info.is_dir():
+                          target.mkdir(parents=True, exist_ok=True)
+                      else:
+                          target.parent.mkdir(parents=True, exist_ok=True)
 
-          print("Project extracted successfully.")
+                          if target.exists():
+                              raise RuntimeError(
+                                  f"Duplicate file in ZIP archives: {name}"
+                              )
+
+                          target.write_bytes(z.read(info))
+
+              print(f"Extracted {archive.name}")
+
+          print("Both ZIP files extracted successfully.")
           PY
 
           test -f project/package.json
           test -f project/package-lock.json
           test -f project/android/gradlew
-
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -73,7 +77,6 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-   
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
