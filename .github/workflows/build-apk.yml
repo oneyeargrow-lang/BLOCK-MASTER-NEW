@@ -1,261 +1,46 @@
-name: BLOCK MASTER APK Builder
+
+name: Deploy BLOCK MASTER to GitHub Pages
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
-  build:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract both BLOCK MASTER ZIP archives
-        shell: bash
+      - name: Extract BLOCK MASTER ZIP
         run: |
-          python3 - <<'PY'
-          import zipfile
-          import shutil
-          import stat
-          from pathlib import Path, PurePosixPath
+          unzip -o BLOCK-MASTER-PWA-FRESH.zip -d site
 
-          archives = [
-              Path("BLOCK-MASTER-Part-01.zip"),
-              Path("BLOCK-MASTER-Part-02.zip")
-          ]
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
 
-          project = Path("project")
-
-          # Start with a clean extraction directory.
-          if project.exists():
-              if project.is_dir():
-                  shutil.rmtree(project)
-              else:
-                  project.unlink()
-
-          project.mkdir(parents=True)
-
-          files = {}
-          directories = set()
-
-          # Read both ZIP files and inspect their complete structures.
-          for archive in archives:
-              if not archive.is_file():
-                  raise FileNotFoundError(
-                      f"Missing archive: {archive}"
-                  )
-
-              print(f"Validating: {archive.name}")
-
-              with zipfile.ZipFile(archive, "r") as z:
-                  bad = z.testzip()
-
-                  if bad:
-                      raise RuntimeError(
-                          f"Corrupt ZIP entry: {bad}"
-                      )
-
-                  for info in z.infolist():
-                      name = info.filename.replace("\\", "/").rstrip("/")
-
-                      if not name:
-                          continue
-
-                      path = PurePosixPath(name)
-
-                      if (
-                          path.is_absolute()
-                          or ".." in path.parts
-                          or ":" in path.parts[0]
-                          or "\x00" in name
-                      ):
-                          raise RuntimeError(
-                              f"Unsafe ZIP path: {name}"
-                          )
-
-                      # Dependencies and generated plugin folders
-                      # are recreated by npm ci and Capacitor sync.
-                      if "node_modules" in path.parts:
-                          continue
-
-                      normalized = path.as_posix()
-
-                      mode = info.external_attr >> 16
-
-                      if stat.S_ISLNK(mode):
-                          raise RuntimeError(
-                              f"Symbolic link not allowed: {name}"
-                          )
-
-                      if info.is_dir() or stat.S_ISDIR(mode):
-                          directories.add(normalized)
-                          continue
-
-                      data = z.read(info)
-
-                      if normalized in files:
-                          if files[normalized] != data:
-                              raise RuntimeError(
-                                  "Different files have the same path "
-                                  f"in the two archives: {normalized}"
-                              )
-                      else:
-                          files[normalized] = data
-
-              print(f"Validated: {archive.name}")
-
-          # Infer every directory from the paths beneath it.
-          # This also corrects misleading ZIP directory entries.
-          for name in files:
-              parts = PurePosixPath(name).parts
-
-              for i in range(1, len(parts)):
-                  parent = PurePosixPath(*parts[:i]).as_posix()
-                  directories.add(parent)
-
-          # Any file entry whose path is also a directory is treated
-          # as a directory placeholder and its payload is ignored.
-          for name in sorted(directories):
-              if name in files:
-                  print(f"Correcting directory entry: {name}")
-                  del files[name]
-
-          # Create the complete directory structure.
-          for name in sorted(directories):
-              target = project.joinpath(
-                  *PurePosixPath(name).parts
-              )
-              target.mkdir(parents=True, exist_ok=True)
-
-          # Extract actual files.
-          for name, data in files.items():
-              target = project.joinpath(
-                  *PurePosixPath(name).parts
-              )
-
-              target.parent.mkdir(
-                  parents=True,
-                  exist_ok=True
-              )
-
-              if target.exists() and target.is_dir():
-                  raise RuntimeError(
-                      f"Unexpected directory conflict: {name}"
-                  )
-
-              target.write_bytes(data)
-
-          print("--------------------------------")
-          print("Both ZIP archives extracted successfully.")
-          print(f"Files extracted: {len(files)}")
-          print(f"Directories created: {len(directories)}")
-          print("--------------------------------")
-          PY
-
-      - name: Repair and validate Android strings.xml
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import re
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-
-          file = Path(
-              "project/android/app/src/main/res/values/strings.xml"
-          )
-
-          if not file.is_file():
-              raise FileNotFoundError(
-                  f"Missing Android resource file: {file}"
-              )
-
-          content = file.read_text(encoding="utf-8-sig")
-
-          # Remove every existing XML declaration.
-          content = re.sub(
-              r'<\?xml\b[^?]*\?>',
-              '',
-              content,
-              flags=re.IGNORECASE
-          )
-
-          content = content.lstrip()
-
-          # Add exactly one declaration at the beginning.
-          content = (
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              + content
-          )
-
-          # Validate the repaired XML before Gradle runs.
-          ET.fromstring(content)
-
-          file.write_text(content, encoding="utf-8")
-
-          print("strings.xml repaired and XML validation passed.")
-          PY
-          
-      - name: Verify BLOCK MASTER project
-        shell: bash
-        run: |
-          set -e
-
-          test -f project/package.json
-          test -f project/package-lock.json
-          test -f project/capacitor.config.json
-
-          test -f project/www/index.html
-          test -f project/www/style.css
-          test -f project/www/script.js
-
-          test -f project/android/gradlew
-          test -f project/android/settings.gradle
-          test -f project/android/app/build.gradle
-
-          test -f project/android/app/src/main/java/com/rathodop/blockmaster/MainActivity.java
-
-          echo "All required project files are present."
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
         with:
-          distribution: temurin
-          java-version: '21'
+          path: site
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: project/package-lock.json
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
 
-      - name: Install project dependencies
-        working-directory: project
-        run: npm ci
-
-      - name: Verify JavaScript
-        working-directory: project
-        run: node --check www/script.js
-
-      - name: Sync Capacitor Android
-        working-directory: project
-        run: npx cap sync android
-
-      - name: Build BLOCK MASTER APK
-        working-directory: project/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Verify APK
-        run: |
-          test -s project/android/app/build/outputs/apk/debug/app-debug.apk
-          echo "BLOCK MASTER APK successfully generated."
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: BLOCK-MASTER-APK
-          path: project/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
