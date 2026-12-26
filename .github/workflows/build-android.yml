@@ -65,9 +65,8 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
-      - name: Install Android SDK components
-        run: |
-      run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+           - name: Install Android SDK components
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Install project dependencies
         working-directory: package
