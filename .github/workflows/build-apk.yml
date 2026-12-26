@@ -153,6 +153,49 @@ jobs:
           print("--------------------------------")
           PY
 
+      - name: Repair and validate Android strings.xml
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          file = Path(
+              "project/android/app/src/main/res/values/strings.xml"
+          )
+
+          if not file.is_file():
+              raise FileNotFoundError(
+                  f"Missing Android resource file: {file}"
+              )
+
+          content = file.read_text(encoding="utf-8-sig")
+
+          # Remove every existing XML declaration.
+          content = re.sub(
+              r'<\?xml\b[^?]*\?>',
+              '',
+              content,
+              flags=re.IGNORECASE
+          )
+
+          content = content.lstrip()
+
+          # Add exactly one declaration at the beginning.
+          content = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              + content
+          )
+
+          # Validate the repaired XML before Gradle runs.
+          ET.fromstring(content)
+
+          file.write_text(content, encoding="utf-8")
+
+          print("strings.xml repaired and XML validation passed.")
+          PY
+          
       - name: Verify BLOCK MASTER project
         shell: bash
         run: |
