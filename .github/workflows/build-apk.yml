@@ -11,6 +11,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+```yaml
+      - name: Diagnose ZIP path conflict
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          for archive in [
+              Path("BLOCK-MASTER-Part-01.zip"),
+              Path("BLOCK-MASTER-Part-02.zip")
+          ]:
+              print(f"\nChecking {archive.name}")
+
+              with zipfile.ZipFile(archive) as z:
+                  for info in z.infolist():
+                      name = info.filename.replace("\\", "/")
+
+                      if (
+                          "node_modules/@capacitor-community" in name
+                      ):
+                          print(
+                              repr(name),
+                              "is_dir =", info.is_dir(),
+                              "external_attr =", oct(info.external_attr)
+                          )
+          PY
+```
+      
       - name: Extract and validate both project ZIP files
         run: |
           python3 - <<'PY'
