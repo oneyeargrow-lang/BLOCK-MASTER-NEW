@@ -28,9 +28,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+     
       - name: Extract BLOCK MASTER ZIP
         run: |
-          unzip -o BLOCK-MASTER-PWA-FRESH.zip -d site
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          destination = Path("site")
+          destination.mkdir(parents=True, exist_ok=True)
+          root = destination.resolve()
+
+          with ZipFile("BLOCK-MASTER-PWA-FRESH.zip") as archive:
+              for item in archive.infolist():
+                  name = item.filename.replace("\\", "/")
+                  target = (destination / name).resolve()
+
+                  if target == root or root not in target.parents:
+                      raise ValueError(f"Unsafe ZIP path: {name}")
+
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(archive.read(item))
+
+          print("BLOCK MASTER ZIP extracted successfully.")
+          PY
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
