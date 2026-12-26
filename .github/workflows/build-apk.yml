@@ -12,7 +12,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-  ```yaml
       - name: Extract BLOCK MASTER project ZIP files
         run: |
           python3 - <<'PY'
@@ -120,7 +119,6 @@ jobs:
 
           print("Both ZIP archives extracted successfully.")
           PY
-```
 
       - name: Verify project files
         run: |
