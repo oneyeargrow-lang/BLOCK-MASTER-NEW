@@ -1,3 +1,4 @@
+
 name: BLOCK MASTER APK Builder
 
 on:
@@ -11,33 +12,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Diagnose ZIP path conflict
-        run: |
-          python3 - <<'PY'
-          import zipfile
-          from pathlib import Path
-
-          for archive in [
-              Path("BLOCK-MASTER-Part-01.zip"),
-              Path("BLOCK-MASTER-Part-02.zip")
-          ]:
-              print(f"\nChecking {archive.name}")
-
-              with zipfile.ZipFile(archive) as z:
-                  for info in z.infolist():
-                      name = info.filename.replace("\\", "/")
-
-                      if (
-                          "node_modules/@capacitor-community" in name
-                      ):
-                          print(
-                              repr(name),
-                              "is_dir =", info.is_dir(),
-                              "external_attr =", oct(info.external_attr)
-                          )
-          PY
-      
-      - name: Extract and validate both project ZIP files
+      - name: Extract BLOCK MASTER project ZIP files
         run: |
           python3 - <<'PY'
           import zipfile
@@ -51,7 +26,7 @@ jobs:
 
           project = Path("project")
 
-          # Start with a completely clean extraction directory.
+          # Remove any previous extraction.
           if project.exists():
               if project.is_dir():
                   shutil.rmtree(project)
@@ -60,24 +35,22 @@ jobs:
 
           project.mkdir(parents=True)
 
-          # Validate both archives before extracting anything.
-          file_paths = set()
-          directory_paths = set()
+          extracted_files = set()
 
           for archive in archives:
               if not archive.is_file():
                   raise FileNotFoundError(
-                      f"Missing ZIP file: {archive}"
+                      f"Missing ZIP: {archive}"
                   )
 
-              print(f"Validating {archive.name}")
+              print(f"Checking {archive.name}")
 
               with zipfile.ZipFile(archive, "r") as z:
                   bad = z.testzip()
 
                   if bad:
                       raise RuntimeError(
-                          f"Corrupt ZIP entry in {archive.name}: {bad}"
+                          f"Corrupt ZIP entry: {bad}"
                       )
 
                   for info in z.infolist():
@@ -94,70 +67,68 @@ jobs:
                               f"Unsafe ZIP path: {name}"
                           )
 
-                      normalized = str(path)
+                      # npm ci will recreate this directory.
+                      if path.parts[0].lower() == "node_modules":
+                          continue
 
-                      if info.is_dir():
-                          directory_paths.add(normalized)
-                      else:
-                          if normalized in file_paths:
-                              raise RuntimeError(
-                                  f"Duplicate file across ZIPs: {normalized}"
-                              )
-
-                          file_paths.add(normalized)
-
-          # Detect file/directory conflicts before extraction.
-          for name in file_paths:
-              parts = PurePosixPath(name).parts
-
-              for i in range(1, len(parts)):
-                  parent = str(PurePosixPath(*parts[:i]))
-
-                  if parent in file_paths:
-                      raise RuntimeError(
-                          f"File/directory conflict: {parent} and {name}"
-                      )
-
-              if name in directory_paths:
-                  raise RuntimeError(
-                      f"Path is both a file and directory: {name}"
-                  )
-
-          # Extract both validated archives.
-          for archive in archives:
-              print(f"Extracting {archive.name}")
-
-              with zipfile.ZipFile(archive, "r") as z:
-                  for info in z.infolist():
-                      name = info.filename.replace("\\", "/")
-                      path = PurePosixPath(name)
                       target = project.joinpath(*path.parts)
 
                       if info.is_dir():
-                          target.mkdir(parents=True, exist_ok=True)
-                      else:
-                          target.parent.mkdir(
+                          target.mkdir(
                               parents=True,
                               exist_ok=True
                           )
+                          continue
 
-                          if target.exists():
+                      normalized = str(path)
+
+                      if normalized in extracted_files:
+                          raise RuntimeError(
+                              f"Duplicate project file: {normalized}"
+                          )
+
+                      extracted_files.add(normalized)
+
+                      # Check for file/directory conflicts.
+                      parent = target.parent
+
+                      while parent != project:
+                          if parent.exists() and not parent.is_dir():
                               raise RuntimeError(
-                                  f"Unexpected existing file: {name}"
+                                  f"File/directory conflict: {parent}"
                               )
+                          parent = parent.parent
 
-                          target.write_bytes(z.read(info))
+                      if target.exists() and target.is_dir():
+                          raise RuntimeError(
+                              f"File/directory conflict: {target}"
+                          )
 
-          print("Both ZIP archives extracted successfully.")
+                      target.parent.mkdir(
+                          parents=True,
+                          exist_ok=True
+                      )
+
+                      target.write_bytes(z.read(info))
+
+              print(f"Extracted {archive.name}")
+
+          print("Both ZIP files extracted successfully.")
           PY
 
+      - name: Verify project files
+        run: |
           test -f project/package.json
           test -f project/package-lock.json
           test -f project/capacitor.config.json
+          test -f project/www/index.html
+          test -f project/www/script.js
+          test -f project/www/style.css
           test -f project/android/gradlew
           test -f project/android/app/build.gradle
+          test -f project/android/app/src/main/java/com/rathodop/blockmaster/MainActivity.java
 
-          echo "Project structure verified."
+          echo "All required BLOCK MASTER files verified."
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -176,11 +147,15 @@ jobs:
         working-directory: project
         run: npm ci
 
+      - name: Check JavaScript
+        working-directory: project
+        run: node --check www/script.js
+
       - name: Sync Capacitor
         working-directory: project
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Build Android Debug APK
         working-directory: project/android
         run: |
           chmod +x gradlew
