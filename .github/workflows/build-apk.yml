@@ -12,11 +12,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+  ```yaml
       - name: Extract BLOCK MASTER project ZIP files
         run: |
           python3 - <<'PY'
           import zipfile
           import shutil
+          import stat
           from pathlib import Path, PurePosixPath
 
           archives = [
@@ -26,7 +28,6 @@ jobs:
 
           project = Path("project")
 
-          # Remove any previous extraction.
           if project.exists():
               if project.is_dir():
                   shutil.rmtree(project)
@@ -35,26 +36,23 @@ jobs:
 
           project.mkdir(parents=True)
 
-          extracted_files = set()
+          entries = {}
+          directories = set()
 
+          # Read and validate every archive entry first.
           for archive in archives:
               if not archive.is_file():
-                  raise FileNotFoundError(
-                      f"Missing ZIP: {archive}"
-                  )
+                  raise FileNotFoundError(f"Missing ZIP: {archive}")
 
               print(f"Checking {archive.name}")
 
               with zipfile.ZipFile(archive, "r") as z:
                   bad = z.testzip()
-
                   if bad:
-                      raise RuntimeError(
-                          f"Corrupt ZIP entry: {bad}"
-                      )
+                      raise RuntimeError(f"Corrupt ZIP entry: {bad}")
 
                   for info in z.infolist():
-                      name = info.filename.replace("\\", "/")
+                      name = info.filename.replace("\\", "/").rstrip("/")
                       path = PurePosixPath(name)
 
                       if (
@@ -63,58 +61,66 @@ jobs:
                           or not path.parts
                           or ":" in path.parts[0]
                       ):
-                          raise RuntimeError(
-                              f"Unsafe ZIP path: {name}"
-                          )
+                          raise RuntimeError(f"Unsafe ZIP path: {name}")
 
-                      # npm ci will recreate this directory.
                       if path.parts[0].lower() == "node_modules":
                           continue
 
-                      target = project.joinpath(*path.parts)
+                      normalized = path.as_posix()
 
-                      if info.is_dir():
-                          target.mkdir(
-                              parents=True,
-                              exist_ok=True
-                          )
-                          continue
-
-                      normalized = str(path)
-
-                      if normalized in extracted_files:
-                          raise RuntimeError(
-                              f"Duplicate project file: {normalized}"
-                          )
-
-                      extracted_files.add(normalized)
-
-                      # Check for file/directory conflicts.
-                      parent = target.parent
-
-                      while parent != project:
-                          if parent.exists() and not parent.is_dir():
-                              raise RuntimeError(
-                                  f"File/directory conflict: {parent}"
-                              )
-                          parent = parent.parent
-
-                      if target.exists() and target.is_dir():
-                          raise RuntimeError(
-                              f"File/directory conflict: {target}"
-                          )
-
-                      target.parent.mkdir(
-                          parents=True,
-                          exist_ok=True
+                      is_directory = (
+                          info.is_dir()
+                          or stat.S_ISDIR(info.external_attr >> 16)
                       )
 
-                      target.write_bytes(z.read(info))
+                      if is_directory:
+                          directories.add(normalized)
+                          continue
 
-              print(f"Extracted {archive.name}")
+                      if normalized in entries:
+                          raise RuntimeError(
+                              f"Duplicate file across ZIPs: {normalized}"
+                          )
 
-          print("Both ZIP files extracted successfully.")
+                      entries[normalized] = (archive, info)
+
+          # Any path containing another entry must be a directory.
+          for name in list(entries):
+              parts = PurePosixPath(name).parts
+
+              for i in range(1, len(parts)):
+                  parent = PurePosixPath(*parts[:i]).as_posix()
+                  directories.add(parent)
+
+          # Reject genuine file/directory conflicts.
+          conflicts = set(entries) & directories
+
+          if conflicts:
+              raise RuntimeError(
+                  "Unresolvable ZIP file/directory conflicts: "
+                  + ", ".join(sorted(conflicts))
+              )
+
+          # Create all directories.
+          for name in sorted(directories):
+              target = project.joinpath(*PurePosixPath(name).parts)
+              target.mkdir(parents=True, exist_ok=True)
+
+          # Extract files.
+          for name, (archive, info) in entries.items():
+              target = project.joinpath(*PurePosixPath(name).parts)
+
+              if target.exists() and target.is_dir():
+                  raise RuntimeError(f"File/directory conflict: {name}")
+
+              target.parent.mkdir(parents=True, exist_ok=True)
+
+              with zipfile.ZipFile(archive, "r") as z:
+                  target.write_bytes(z.read(info))
+
+          print("Both ZIP archives extracted successfully.")
           PY
+```
 
       - name: Verify project files
         run: |
