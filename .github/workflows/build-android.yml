@@ -44,11 +44,10 @@ jobs:
           test -f package/package.json
           test -f package/package-lock.json
           test -f package/android/gradlew
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package/package-lock.json
 
