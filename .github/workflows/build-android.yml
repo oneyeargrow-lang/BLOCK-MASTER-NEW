@@ -20,15 +20,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Reassemble Android package
+     
+      - name: Reassemble and normalize Android package
         run: |
           cat android-package.part01 android-package.part02 > BLOCK-MASTER-FRESH-UPDATED.zip
+
+          python3 - <<'PY'
+          import zipfile
+
+          source = "BLOCK-MASTER-FRESH-UPDATED.zip"
+          normalized = "BLOCK-MASTER-NORMALIZED.zip"
+
+          with zipfile.ZipFile(source, "r") as old_zip:
+              with zipfile.ZipFile(normalized, "w", zipfile.ZIP_DEFLATED) as new_zip:
+                  for item in old_zip.infolist():
+                      name = item.filename.replace("\\", "/")
+                      if name.startswith("./"):
+                          name = name[2:]
+                      new_zip.writestr(name, old_zip.read(item))
+          PY
+
           mkdir package
-          unzip -q BLOCK-MASTER-FRESH-UPDATED.zip -d package
+          unzip -q BLOCK-MASTER-NORMALIZED.zip -d package
 
           test -f package/package.json
           test -f package/package-lock.json
           test -f package/android/gradlew
+
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
