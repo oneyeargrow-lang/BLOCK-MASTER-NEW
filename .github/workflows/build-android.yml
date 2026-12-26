@@ -1,4 +1,3 @@
-
 name: Build BLOCK MASTER Android APK
 
 on:
@@ -20,7 +19,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-     
       - name: Reassemble and normalize Android package
         run: |
           cat android-package.part01 android-package.part02 > BLOCK-MASTER-FRESH-UPDATED.zip
@@ -47,7 +45,6 @@ jobs:
           test -f package/package-lock.json
           test -f package/android/gradlew
 
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -65,7 +62,8 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
-           - name: Install Android SDK components
+
+      - name: Install Android SDK components
         run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Install project dependencies
@@ -89,4 +87,3 @@ jobs:
           path: package/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
